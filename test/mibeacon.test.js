@@ -110,16 +110,16 @@ test("parse() throws when the bindKey is wrong (CCM auth failure)", () => {
   assert.throws(() => MiBeacon.parse(frame, wrongKey), MiBeacon.MiBeaconError);
 });
 
-test("decrypt throws when the frame is not marked as encrypted", () => {
+test("parse returns null (not an error) for a frame that is not marked as encrypted", () => {
   const unencrypted = Buffer.alloc(20);
   unencrypted.writeUInt16LE(0x0050, 0); // object_include | mac_include, no is_encrypted bit
-  assert.throws(() => MiBeacon.parse(unencrypted, BIND_KEY), /not encrypted/);
+  assert.equal(MiBeacon.parse(unencrypted, BIND_KEY), null);
 });
 
-test("decrypt throws when the frame has no object payload", () => {
+test("parse returns null (not an error) for a frame with no object payload, such as a heartbeat", () => {
   const noObject = Buffer.alloc(20);
   noObject.writeUInt16LE(0x0018, 0); // mac_include | is_encrypted, no object_include
-  assert.throws(() => MiBeacon.parse(noObject, BIND_KEY), /no object payload/);
+  assert.equal(MiBeacon.parse(noObject, BIND_KEY), null);
 });
 
 test("decrypt throws when the frame has no embedded MAC address", () => {

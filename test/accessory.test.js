@@ -228,9 +228,83 @@ test("batteryStatus is NORMAL above the low-battery threshold and LOW at or belo
   );
 });
 
-test("a lowBattery threshold of 0 falls back to the default of 10 (falsy-zero quirk)", () => {
+test("a lowBattery threshold of 0 is kept, so the battery is never reported low", () => {
   const { handler } = createHandler({ lowBattery: 0 });
+  assert.equal(handler.batteryLevelThreshold, 0);
+  handler.setBatteryLevel(8);
+  assert.equal(
+    handler.batteryStatus,
+    Characteristic.StatusLowBattery.BATTERY_LEVEL_NORMAL,
+  );
+});
+
+test("an unset lowBattery threshold defaults to 10", () => {
+  const { handler } = createHandler({});
   assert.equal(handler.batteryLevelThreshold, 10);
+});
+
+test("setBatteryLevel pushes StatusLowBattery to HomeKit, not only BatteryLevel", () => {
+  const { handler, platformAccessory } = createHandler({ lowBattery: 10 });
+  const lowBattery = platformAccessory
+    .getService(Service.Battery)
+    .getCharacteristic(Characteristic.StatusLowBattery);
+  handler.setBatteryLevel(15);
+  assert.equal(
+    lowBattery.value,
+    Characteristic.StatusLowBattery.BATTERY_LEVEL_NORMAL,
+  );
+  handler.setBatteryLevel(8);
+  assert.equal(
+    lowBattery.value,
+    Characteristic.StatusLowBattery.BATTERY_LEVEL_LOW,
+  );
+});
+
+test("a sensor that goes silent pushes StatusFault and an unavailable reading to HomeKit once its timeout elapses", (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"] });
+  const { handler, platformAccessory } = createHandler({ timeout: 1 });
+  const temperatureService = platformAccessory.getService(
+    Service.TemperatureSensor,
+  );
+  const humidityService = platformAccessory.getService(Service.HumiditySensor);
+
+  handler.setTemperature(20);
+  handler.setHumidity(50);
+  t.mock.timers.tick(61 * 1000);
+
+  for (const service of [temperatureService, humidityService]) {
+    assert.equal(
+      service.getCharacteristic(Characteristic.StatusFault).value,
+      Characteristic.StatusFault.GENERAL_FAULT,
+    );
+  }
+  assert.ok(
+    temperatureService.getCharacteristic(Characteristic.CurrentTemperature)
+      .value instanceof Error,
+  );
+  assert.ok(
+    humidityService.getCharacteristic(Characteristic.CurrentRelativeHumidity)
+      .value instanceof Error,
+  );
+});
+
+test("a timeout check that fires before the deadline (early timer, clock stepped back) checks again instead of giving up", (t) => {
+  // Only setTimeout is mocked; Date.now is driven by hand so the timer can
+  // fire while the wall clock is still just short of the deadline.
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let now = 1000000;
+  t.mock.method(Date, "now", () => now);
+  const matterAccessory = createFakeMatterAccessory();
+  const { handler } = createHandler({ timeout: 1 }, undefined, matterAccessory);
+
+  handler.setTemperature(20);
+  now += 59999;
+  t.mock.timers.tick(60 * 1000); // timer fires, but Date.now is 1ms early
+  assert.deepEqual(matterAccessory.temperatureCalls, [20]);
+
+  now += 1000;
+  t.mock.timers.tick(1000);
+  assert.deepEqual(matterAccessory.temperatureCalls, [20, null]);
 });
 
 test("statusFault is NO_FAULT while readings are fresh and GENERAL_FAULT once the sensor times out", (t) => {
@@ -603,6 +677,36 @@ test("setupMQTTClient connects and separates topic keys from library options", (
   assert.deepEqual(connectArgs[1], { username: "admin" });
   assert.equal(handler.temperatureMQTTTopic, "sensors/temperature");
   assert.equal(handler.mqttClient, fakeClient);
+});
+
+test("an MQTT error is logged once and does not end the client, so mqtt.js can reconnect", () => {
+  const handlers = {};
+  let endCalls = 0;
+  const fakeClient = {
+    connected: false,
+    on(event, fn) {
+      handlers[event] = fn;
+    },
+    publish() {},
+    end() {
+      endCalls += 1;
+    },
+  };
+  mqttConnectImpl = () => fakeClient;
+  const errors = [];
+  const log = { ...createSilentLog(), error: (msg) => errors.push(msg) };
+  createHandler({ mqtt: { url: "mqtt://x" } }, log);
+
+  const refused = new Error("connect ECONNREFUSED");
+  handlers.error(refused);
+  handlers.error(refused); // a reconnect attempt failing again
+  assert.equal(endCalls, 0);
+  assert.equal(errors.length, 1);
+
+  handlers.connect(); // the broker is back
+  handlers.error(new Error("read ECONNRESET")); // a new outage is logged again
+  assert.equal(errors.length, 2);
+  assert.equal(endCalls, 0);
 });
 
 test("publishValueToMQTT publishes only when connected, with a topic, and a non-null value", () => {

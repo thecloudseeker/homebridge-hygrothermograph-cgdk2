@@ -399,6 +399,50 @@ test("handleDiscover decrypts an encrypted MiBeacon advertisement when a bindKey
   assert.deepEqual(seen.humidity, [55]);
 });
 
+test("an encrypted MiBeacon frame without an object payload emits no error", () => {
+  const { Scanner, noble } = loadScanner();
+  const address = "4c:64:a8:d0:ae:65";
+  const bindKeys = new Map([[cleanAddress(address), crypto.randomBytes(16)]]);
+  const scanner = new Scanner(null, { log: createSilentLog(), bindKeys });
+  const errors = [];
+  scanner.on("error", (e) => errors.push(e));
+
+  const heartbeat = Buffer.alloc(20);
+  heartbeat.writeUInt16LE(0x0018, 0); // mac_include | is_encrypted, no object_include
+  noble.emit(
+    "discover",
+    peripheral({ address, serviceData: [{ uuid: "fe95", data: heartbeat }] }),
+  );
+
+  assert.deepEqual(errors, []);
+});
+
+test("the bindKey is looked up by peripheral id when noble reports an empty address", () => {
+  const { Scanner, noble } = loadScanner();
+  const id = "a1b2c3d4e5f6";
+  const bindKey = crypto.randomBytes(16);
+  const bindKeys = new Map([[cleanAddress(id), bindKey]]);
+  const scanner = new Scanner(null, { log: createSilentLog(), bindKeys });
+  const seen = [];
+  scanner.on("temperatureChange", (v) => seen.push(v));
+
+  const frame = buildFrame({
+    mac: "4c:64:a8:d0:ae:65",
+    bindKey,
+    plaintext: temperatureHumidityObject(24.5, 55),
+  });
+  noble.emit(
+    "discover",
+    peripheral({
+      address: "",
+      id,
+      serviceData: [{ uuid: "fe95", data: frame }],
+    }),
+  );
+
+  assert.deepEqual(seen, [24.5]);
+});
+
 test("handleDiscover ignores an encrypted MiBeacon advertisement when no bindKey is configured, warning once", () => {
   const { Scanner, noble } = loadScanner();
   const address = "4c:64:a8:d0:ae:65";

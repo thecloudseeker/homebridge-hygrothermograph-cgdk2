@@ -12,7 +12,7 @@ Supported sensors:
 ## Compatibility
 
 * Homebridge `1.6.0` or newer, including Homebridge `2.0`.
-* Node.js `18.20.4+`, `20.18.0+`, `22.10.0+`, or `24+`.
+* Node.js `22.10.0+` or `24+`.
 
 ## Installation
 Make sure your system matches the prerequisites. You need to have a C compiler and [Node.js](https://nodejs.org/) installed (see versions above).
@@ -108,7 +108,7 @@ The following apply to every discovered sensor. All except `forceDiscovering`/`f
 | `forceDiscovering`      | `true`          | Retry start scanning for devices when stopped. For some users scanning will be stopped when connecting to other BLE devices. Setting `forceDiscovering` to `true` will start scanning again in these cases. |
 | `forceDiscoveringDelay` | `2.5`           | The delay, in seconds, before scanning restarts after it stops unexpectedly. Only applicable if `forceDiscovering` is `true`. Retries automatically back off (up to 60s) if the adapter keeps failing.       |
 | `updateInterval`        |                 | By default values will be updated as they come in. Often this is once per second, if this is not desired `updateInterval` can be set to how often updates should be made. Accepts values in seconds.        |
-| `lowBattery`            | `10`            | At what battery percentage Homekit should start warning about low battery.                                                                                                                                  |
+| `lowBattery`            | `10`            | At what battery percentage HomeKit and Matter should start warning about low battery. `0` turns the warning off.                                                                                                                                  |
 | `disableBatteryLevel`   | `false`         | If battery level should not be exposed to Homekit. New E-Ink sensors do currently not support sending battery levels and setting this to `true` will make Elgato Eve not warn about it.                     |
 | `temperatureOffset`     | `0`             | An offset to apply to temperature values for calibration if measured values are incorrect.                                                                                                                  |
 | `humidityOffset`        | `0`             | An offset to apply to humidity values for calibration if measured values are incorrect.                                                                                                                     |
@@ -292,7 +292,7 @@ This plugin supports Homebridge's experimental Matter bridging, in addition to (
 
 Each sensor is exposed as **one** Matter device, named after the sensor, with a Temperature and a Humidity reading and its battery level (unless `disableBatteryLevel` is set). When the battery is at or below `lowBattery`, it's reported as low.
 
-Temperature and humidity share a single Matter endpoint, so controllers that list every endpoint separately (e.g. IKEA Dirigera) show one sensor instead of two. Because of a Homebridge limitation ([#4018](https://github.com/homebridge/homebridge/issues/4018)), the device gets a new Matter `uniqueId` on every Homebridge restart. Dirigera keeps the device, its name and room across restarts; other controllers are untested.
+Temperature and humidity share a single Matter endpoint, so controllers that list every endpoint separately (e.g. IKEA Dirigera) show one sensor instead of two. On Homebridge 2.4.x, the device gets a new Matter `uniqueId` on every Homebridge restart ([#4018](https://github.com/homebridge/homebridge/issues/4018)), so some controllers may treat it as a new device; Homebridge 2.5.0 fixed this, so use 2.5.0 or later with Matter.
 
 Matter is a Homebridge 2.4+ feature and is still evolving; on older Homebridge versions this plugin simply skips it and behaves exactly as before. Diagnostics (RSSI, Last Seen, StatusFault/"Not Responding") are HomeKit-only.
 

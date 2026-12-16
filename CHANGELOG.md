@@ -1,4 +1,17 @@
 # Changelog
+## 5.9.0
+
+* Requires Node.js 22.10+ or 24. Node.js 18 and 20 are end-of-life and no longer supported.
+* Homebridge 2.5.0 fixed the Matter issue where a sensor got a new `uniqueId` on every restart ([homebridge/homebridge#4018](https://github.com/homebridge/homebridge/issues/4018)). If you use Matter, use Homebridge 2.5.0 or later.
+* Updated dependencies to fix reported security vulnerabilities (`ws`, `qs`, `semver` and others).
+* The Home app now shows a sensor that stops reporting as faulty and not responding once `timeout` passes, without waiting for Home to ask for a fresh value.
+* The Home app now gets a low-battery alert as soon as the battery reaches `lowBattery`.
+* Fixed MQTT publishing stopping for good after a single connection error, such as a broker restart. The plugin now reconnects and logs the error once per outage.
+* Fixed `lowBattery: 0` being treated as 10. It now turns low-battery warnings off.
+* Fixed encrypted sensors logging an error for every MiBeacon frame without readings (heartbeat or pairing frames).
+* Fixed the `bindKey` not being found for encrypted sensors on systems where Bluetooth reports no address (some macOS setups), when `sensors[].address` is set to the peripheral id.
+* Fixed a Matter sensor that stopped reporting sometimes keeping its last reading instead of clearing it after `timeout`.
+
 ## 5.8.2
 
 * The Homebridge UI shows the plugin as "Qingping Temp & RH Lite (CGDK2)" instead of its package name.
